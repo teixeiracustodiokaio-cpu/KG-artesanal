@@ -11,7 +11,8 @@ section{border:1px solid #6b5719;border-radius:12px;padding:14px;margin-bottom:1
 input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #6b5719;background:#000;color:#f3ead2;font-size:16px}
 button{background:#d4af37;color:#000;font-weight:700}
 .q{display:flex;justify-content:space-between;align-items:center;gap:8px}.q input{width:80px}
-[hidden]{display:none}
+[hidden]{display:none!important}
+#cena{height:430px;touch-action:pan-y}#cena canvas{display:block}nav{display:flex;flex-direction:column-reverse}
 </style>
 </head>
 <body>
@@ -23,6 +24,11 @@ button{background:#d4af37;color:#000;font-weight:700}
 <button id="entrar">Entrar</button>
 </section>
 <main id="app" hidden>
+<div id="cena"></div>
+<nav><button data-a="1">1º Presidência</button><button data-a="2">2º Cofre</button><button data-a="3">3º Produção</button><button data-a="4">4º Receitas</button></nav>
+<div id="a1" class="andar" hidden><h2>Presidência: você e Giovanna</h2><section id="resumo"></section></div>
+<div id="a2" class="andar" hidden><h2>Sala do cofre</h2><section id="cofre"></section></div>
+<div id="a3" class="andar" hidden>
 <section><h2>Novo cliente</h2>
 <input id="nome" placeholder="Nome"><input id="whats" type="tel" placeholder="WhatsApp"><input id="endereco" placeholder="Endereço">
 <button id="salvarCliente">Salvar cliente</button></section>
@@ -33,7 +39,10 @@ button{background:#d4af37;color:#000;font-weight:700}
 <h2 id="total">Total: R$ 0,00</h2>
 <button id="salvarPedido">Salvar pedido</button></section>
 <h2>Pedidos</h2><div id="pedidos"></div>
+</div>
+<div id="a4" class="andar" hidden><h2>Receitas e custos</h2><div id="receitas"></div></div>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 var $=function(i){return document.getElementById(i)};
 var R=function(v){return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
@@ -51,6 +60,89 @@ function chamar(dados,botao,depois){
   .catch(function(e){$('msg').textContent='Erro: '+e.message})
   .then(function(){botao.disabled=false});
 }
+var cenaPronta=false;
+function quadro(id,textos){$(id).textContent='';textos.forEach(function(t){el('p',t,$(id))})}
+function abrir(n){
+  [].forEach.call(document.querySelectorAll('.andar'),function(a){a.hidden=a.id!=='a'+n});
+  $('a'+n).scrollIntoView({behavior:'smooth'});
+}
+[].forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){abrir(b.dataset.a)}});
+function montarPredio(){
+  if(!window.THREE)return;
+  cenaPronta=true;
+  var T=THREE,w=$('cena').clientWidth,cena=new T.Scene(),cam=new T.PerspectiveCamera(40,w/430,.1,100);
+  cam.position.set(0,7.5,17);cam.lookAt(0,4,0);
+  var tela=new T.WebGLRenderer({antialias:true,alpha:true});
+  tela.setPixelRatio(Math.min(devicePixelRatio,2));tela.setSize(w,430);$('cena').appendChild(tela.domElement);
+  cena.add(new T.AmbientLight(0xffffff,.65));
+  var luz=new T.DirectionalLight(0xfff0c0,.8);luz.position.set(5,10,8);cena.add(luz);
+  var predio=new T.Group();cena.add(predio);predio.rotation.y=-.45;
+  var OURO=0xd4af37,PRETO=0x171717,alvos=[];
+  function cubo(g,x,y,z,a,b,c,cor){
+    var m=new T.Mesh(new T.BoxGeometry(a,b,c),new T.MeshLambertMaterial({color:cor}));
+    m.position.set(x,y,z);g.add(m);return m;
+  }
+  function cil(g,x,y,z,r,alt,cor){
+    var m=new T.Mesh(new T.CylinderGeometry(r,r,alt,20),new T.MeshLambertMaterial({color:cor}));
+    m.position.set(x,y,z);g.add(m);return m;
+  }
+  function placa(g,texto,x,y,z,larg){
+    var c=document.createElement('canvas');c.width=512;c.height=96;
+    var k=c.getContext('2d');k.fillStyle='#000';k.fillRect(0,0,512,96);
+    k.fillStyle='#d4af37';k.font='bold 46px Georgia';k.textAlign='center';k.fillText(texto,256,64);
+    var m=new T.Mesh(new T.PlaneGeometry(larg,larg*96/512),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));
+    m.position.set(x,y,z);g.add(m);
+  }
+  function mesa(g,x){
+    cubo(g,x,.75,0,1.7,.12,.9,0x5a3b1c);cubo(g,x-.7,.4,0,.1,.7,.7,PRETO);cubo(g,x+.7,.4,0,.1,.7,.7,PRETO);
+    cubo(g,x,1.22,-.15,.85,.55,.08,OURO);cubo(g,x,1.22,-.1,.75,.45,.02,0x1d4e6b);cubo(g,x,.9,-.15,.1,.2,.1,OURO);
+  }
+  var nomes=['PRESIDÊNCIA','COFRE','PRODUÇÃO','RECEITAS'];
+  for(var n=0;n<4;n++){
+    var g=new T.Group();g.position.y=n*2.3;g.userData.andar=n+1;predio.add(g);alvos.push(g);
+    cubo(g,0,0,0,6.4,.2,3.6,OURO);cubo(g,0,1.15,-1.75,6.4,2.1,.1,PRETO);cubo(g,-3.15,1.15,0,.1,2.1,3.6,0x222222);
+    cubo(g,3.1,1.15,1.7,.12,2.1,.12,OURO);
+    placa(g,(n+1)+'º '+nomes[n],0,1.85,-1.68,2.8);
+    if(n===0){[-1.5,1.5].forEach(function(x,i){
+      mesa(g,x);cil(g,x,.75,-.85,.25,.8,i?0x7a1f3d:0x1f3a7a);
+      var cab=new T.Mesh(new T.SphereGeometry(.23,16,16),new T.MeshLambertMaterial({color:0xd9a67e}));cab.position.set(x,1.4,-.85);g.add(cab);
+      placa(g,i?'GIOVANNA':'CEO',x,.45,.5,1.2);
+    });}
+    if(n===1){
+      cubo(g,0,1,-.8,1.9,1.8,1.3,0x555555);cil(g,0,1,-.1,.65,.12,OURO).rotation.x=Math.PI/2;
+      cubo(g,0,1,0,.9,.08,.06,PRETO);cubo(g,0,1,0,.08,.9,.06,PRETO);
+      for(var i=0;i<9;i++)cil(g,1.6+(i%3)*.4,.18+Math.floor(i/3)*.1,.5,.18,.09,OURO);
+    }
+    if(n===2){
+      cubo(g,0,.7,.2,5,.2,.9,0x333333);
+      [0xf2b705,0x8b5a2b,0x4a2511,0xf2b705,0x8b5a2b,0x4a2511].forEach(function(cor,i){
+        var x=-2.1+i*.84;cil(g,x,1.15,.2,.2,.7,cor);cil(g,x,1.62,.2,.07,.25,cor);cil(g,x,1.78,.2,.09,.08,OURO);
+      });
+    }
+    if(n===3){
+      mesa(g,-1.3);
+      for(var p=0;p<2;p++){cubo(g,1.6,.6+p*.7,-1.4,2,.08,.5,0x5a3b1c);
+        for(var j=0;j<7;j++)cubo(g,.8+j*.27,.88+p*.7,-1.4,.18,.48,.35,j%2?OURO:0x7a1f3d);}
+    }
+  }
+  placa(predio,'KG ARTESANAL',0,9.6,0,4.2);
+  var x0=0,andou=0,y0=0,c=tela.domElement;
+  c.onpointerdown=function(e){x0=e.clientX;y0=e.clientY;andou=0};
+  c.onpointermove=function(e){
+    if(!e.buttons)return;
+    predio.rotation.y=Math.max(-1.1,Math.min(.4,predio.rotation.y+(e.clientX-x0)*.01));
+    andou+=Math.abs(e.clientX-x0);x0=e.clientX;desenha();
+  };
+  c.onpointerup=function(e){
+    if(andou>8||Math.abs(e.clientY-y0)>8)return;
+    var r=c.getBoundingClientRect(),raio=new T.Raycaster();
+    raio.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),cam);
+    var hit=raio.intersectObjects(alvos,true)[0];
+    if(hit){var o=hit.object;while(!o.userData.andar)o=o.parent;abrir(o.userData.andar)}
+  };
+  function desenha(){tela.render(cena,cam)}
+  desenha();
+}
 function desenhar(d){
   $('login').hidden=true;$('app').hidden=false;
   var escolhido=$('cliente').value,qtds={};
@@ -66,6 +158,21 @@ function desenhar(d){
     i.dataset.id=p.id;i.dataset.preco=p.preco;i.value=qtds[p.id]||'';i.oninput=somar;
   });
   somar();
+  var mes=d.pedidos.filter(function(p){return p.mes===d.mesAtual&&p.status!=='Cancelado'});
+  var soma=function(l,k){return l.reduce(function(t,p){return t+p[k]},0)};
+  quadro('resumo',['Licores vendidos no mês: '+soma(mes,'garrafas'),'Valor vendido no mês: '+R(soma(mes,'valor')),
+    'Pedidos no mês: '+mes.length,'A produzir: '+d.pedidos.filter(function(p){return p.status==='A produzir'}).length]);
+  quadro('cofre',['Disponível em caixa: '+R(d.caixa.saldo),'Investido: '+R(d.caixa.investido),'Total da empresa: '+R(d.caixa.saldo+d.caixa.investido)]);
+  $('receitas').textContent='';
+  d.receitas.forEach(function(r){
+    var s=el('section','',$('receitas'));el('b',r[0]+' ('+r[1]+' ml)',s);
+    ['Ingredientes: ','Preparo: ','Obs.: '].forEach(function(t,i){if(r[i+2])el('p',t+r[i+2],s).style.whiteSpace='pre-wrap'});
+  });
+  if(!d.receitas.length)el('p','Preencha a aba Receitas da planilha.',$('receitas'));
+  var c=el('section','',$('receitas'));el('b','Valores e custos',c);
+  var din=function(v){return v===''?'-':R(Number(v))};
+  d.custos.forEach(function(p){el('p',p.nome+' | preço '+din(p.preco)+' | custo '+din(p.custo)+' | garrafa '+din(p.garrafa),c)});
+  if(!cenaPronta)montarPredio();
   $('pedidos').textContent='';
   d.pedidos.reverse().forEach(function(p){
     var s=el('section','',$('pedidos'));
