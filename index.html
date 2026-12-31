@@ -12,6 +12,7 @@ input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:5px 0;b
 button{background:#d4af37;color:#000;font-weight:700}
 .q{display:flex;justify-content:space-between;align-items:center;gap:8px}.q input{width:80px}
 [hidden]{display:none!important}
+textarea{box-sizing:border-box;width:100%;height:100px;padding:12px;margin:5px 0;background:#000;color:#f3ead2;border:1px solid #6b5719;border-radius:8px;font:16px system-ui}
 #cena{height:430px;touch-action:pan-y}#cena canvas{display:block}nav{display:flex;flex-direction:column-reverse}
 </style>
 </head>
@@ -24,10 +25,13 @@ button{background:#d4af37;color:#000;font-weight:700}
 <button id="entrar">Entrar</button>
 </section>
 <main id="app" hidden>
-<div id="cena"></div>
+<div id="cena"></div><button id="sair" hidden>Sair do prédio</button>
 <nav><button data-a="1">1º Presidência</button><button data-a="2">2º Cofre</button><button data-a="3">3º Produção</button><button data-a="4">4º Receitas</button></nav>
 <div id="a1" class="andar" hidden><h2>Presidência: você e Giovanna</h2><section id="resumo"></section></div>
-<div id="a2" class="andar" hidden><h2>Sala do cofre</h2><section id="cofre"></section></div>
+<div id="a2" class="andar" hidden><h2>Sala do cofre</h2><section id="cofre"></section>
+<section><input id="valor" inputmode="decimal" placeholder="Valor em R$">
+<select id="tipo"><option value="Investimento">Guardar no cofre</option><option value="Rendimento">Anotar rendimento</option><option value="Resgate">Retirar do cofre</option></select>
+<button id="salvarCofre">Salvar</button></section><section id="historico"></section></div>
 <div id="a3" class="andar" hidden>
 <section><h2>Novo cliente</h2>
 <input id="nome" placeholder="Nome"><input id="whats" type="tel" placeholder="WhatsApp"><input id="endereco" placeholder="Endereço">
@@ -40,7 +44,12 @@ button{background:#d4af37;color:#000;font-weight:700}
 <button id="salvarPedido">Salvar pedido</button></section>
 <h2>Pedidos</h2><div id="pedidos"></div>
 </div>
-<div id="a4" class="andar" hidden><h2>Receitas e custos</h2><div id="receitas"></div></div>
+<div id="a4" class="andar" hidden><h2>Receitas e custos</h2><section><b>Receita</b><input id="rSabor" placeholder="Sabor"><input id="rRend" placeholder="Rendimento (ml)">
+<textarea id="rIng" placeholder="Ingredientes"></textarea><textarea id="rPrep" placeholder="Modo de preparo"></textarea><input id="rObs" placeholder="Observações">
+<button id="salvarReceita">Salvar receita</button></section>
+<section><b>Preços e custos</b><select id="pProd"></select><input id="pPreco" inputmode="decimal" placeholder="Preço de venda">
+<input id="pCusto" inputmode="decimal" placeholder="Custo de produção"><input id="pGarrafa" inputmode="decimal" placeholder="Custo da garrafa">
+<button id="salvarPreco">Salvar preços</button></section><div id="receitas"></div></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
@@ -60,88 +69,141 @@ function chamar(dados,botao,depois){
   .catch(function(e){$('msg').textContent='Erro: '+e.message})
   .then(function(){botao.disabled=false});
 }
-var cenaPronta=false;
+var cenaPronta=false,custos=[],entrar=function(){},sairPredio=function(){};
 function quadro(id,textos){$(id).textContent='';textos.forEach(function(t){el('p',t,$(id))})}
 function abrir(n){
   [].forEach.call(document.querySelectorAll('.andar'),function(a){a.hidden=a.id!=='a'+n});
-  $('a'+n).scrollIntoView({behavior:'smooth'});
+  $('sair').hidden=false;entrar(+n);$('cena').scrollIntoView({behavior:'smooth'});
 }
 [].forEach.call(document.querySelectorAll('nav button'),function(b){b.onclick=function(){abrir(b.dataset.a)}});
+$('sair').onclick=function(){
+  [].forEach.call(document.querySelectorAll('.andar'),function(a){a.hidden=true});this.hidden=true;sairPredio();
+};
+$('salvarCofre').onclick=function(){
+  chamar({acao:'cofre',tipo:$('tipo').value,valor:$('valor').value},this,function(){$('valor').value=''});
+};
+$('salvarReceita').onclick=function(){
+  chamar({acao:'receita',receita:{sabor:$('rSabor').value.trim(),rendimento:$('rRend').value,ingredientes:$('rIng').value,preparo:$('rPrep').value,obs:$('rObs').value}},this,
+  function(){['rSabor','rRend','rIng','rPrep','rObs'].forEach(function(id){$(id).value=''})});
+};
+$('pProd').onchange=function(){
+  var id=this.value,p=custos.filter(function(x){return x.id===id})[0]||{};
+  [['pPreco','preco'],['pCusto','custo'],['pGarrafa','garrafa']].forEach(function(c){$(c[0]).value=String(p[c[1]]==null?'':p[c[1]]).replace('.',',')});
+};
+$('salvarPreco').onclick=function(){
+  chamar({acao:'preco',id:$('pProd').value,preco:$('pPreco').value,custo:$('pCusto').value,garrafa:$('pGarrafa').value},this);
+};
 function montarPredio(){
   if(!window.THREE)return;
   cenaPronta=true;
-  var T=THREE,w=$('cena').clientWidth,cena=new T.Scene(),cam=new T.PerspectiveCamera(40,w/430,.1,100);
-  cam.position.set(0,7.5,17);cam.lookAt(0,4,0);
-  var tela=new T.WebGLRenderer({antialias:true,alpha:true});
+  var T=THREE,w=$('cena').clientWidth,cena=new T.Scene(),cam=new T.PerspectiveCamera(45,w/430,.1,200);
+  cena.background=new T.Color(0x9ec4e0);
+  var tela=new T.WebGLRenderer({antialias:true});
   tela.setPixelRatio(Math.min(devicePixelRatio,2));tela.setSize(w,430);$('cena').appendChild(tela.domElement);
-  cena.add(new T.AmbientLight(0xffffff,.65));
-  var luz=new T.DirectionalLight(0xfff0c0,.8);luz.position.set(5,10,8);cena.add(luz);
-  var predio=new T.Group();cena.add(predio);predio.rotation.y=-.45;
-  var OURO=0xd4af37,PRETO=0x171717,alvos=[];
-  function cubo(g,x,y,z,a,b,c,cor){
-    var m=new T.Mesh(new T.BoxGeometry(a,b,c),new T.MeshLambertMaterial({color:cor}));
-    m.position.set(x,y,z);g.add(m);return m;
-  }
-  function cil(g,x,y,z,r,alt,cor){
-    var m=new T.Mesh(new T.CylinderGeometry(r,r,alt,20),new T.MeshLambertMaterial({color:cor}));
-    m.position.set(x,y,z);g.add(m);return m;
-  }
+  cena.add(new T.HemisphereLight(0xffffff,0x445544,.8));
+  var luz=new T.DirectionalLight(0xffffff,.6);luz.position.set(8,15,10);cena.add(luz);
+  var CINZA=0x3a3d42,BRANCO=0xf2f2f2,PRETO=0x111111,OURO=0xd4af37,MADEIRA=0x5a3b1c,VIDRO=0x24384a;
+  var fora=new T.Group(),salas=[],andares=[];cena.add(fora);
+  function mat(cor){return new T.MeshLambertMaterial({color:cor})}
+  function add(g,geo,m,x,y,z){var o=new T.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o}
+  function cubo(g,x,y,z,a,b,c,cor){return add(g,new T.BoxGeometry(a,b,c),mat(cor),x,y,z)}
+  function cil(g,x,y,z,r,alt,cor){return add(g,new T.CylinderGeometry(r,r,alt,16),mat(cor),x,y,z)}
+  function bola(g,x,y,z,r,cor){return add(g,new T.SphereGeometry(r,14,14),mat(cor),x,y,z)}
   function placa(g,texto,x,y,z,larg){
     var c=document.createElement('canvas');c.width=512;c.height=96;
-    var k=c.getContext('2d');k.fillStyle='#000';k.fillRect(0,0,512,96);
-    k.fillStyle='#d4af37';k.font='bold 46px Georgia';k.textAlign='center';k.fillText(texto,256,64);
-    var m=new T.Mesh(new T.PlaneGeometry(larg,larg*96/512),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}));
-    m.position.set(x,y,z);g.add(m);
+    var k=c.getContext('2d');k.fillStyle='#111';k.fillRect(0,0,512,96);
+    k.fillStyle='#fff';k.font='bold 46px Georgia';k.textAlign='center';k.fillText(texto,256,64);
+    return add(g,new T.PlaneGeometry(larg,larg*96/512),new T.MeshBasicMaterial({map:new T.CanvasTexture(c)}),x,y,z);
   }
-  function mesa(g,x){
-    cubo(g,x,.75,0,1.7,.12,.9,0x5a3b1c);cubo(g,x-.7,.4,0,.1,.7,.7,PRETO);cubo(g,x+.7,.4,0,.1,.7,.7,PRETO);
-    cubo(g,x,1.22,-.15,.85,.55,.08,OURO);cubo(g,x,1.22,-.1,.75,.45,.02,0x1d4e6b);cubo(g,x,.9,-.15,.1,.2,.1,OURO);
-  }
+  // terreno e rua
+  cubo(fora,0,-.3,0,44,.4,44,0x5c8a45);cubo(fora,0,-.06,0,11,.1,9,0x9a9a9a);
+  cubo(fora,0,-.05,5.6,44,.1,2,0xbdbdbd);cubo(fora,0,-.07,8.6,44,.1,4,0x2b2b2b);
+  for(var i=-20;i<=20;i+=3)cubo(fora,i,0,8.6,1.4,.02,.15,BRANCO);
+  [-9,-7.5,7.5,9].forEach(function(x,i){var z=i%2?-3:1;cil(fora,x,.6,z,.18,1.4,MADEIRA);bola(fora,x,1.8,z,.9,0x2f6b32)});
+  [-6,6].forEach(function(x){cil(fora,x,1.5,6,.07,3,PRETO);bola(fora,x,3.1,6,.22,0xfff3b0)});
+  cubo(fora,4.5,.45,8,2.2,.5,1.1,PRETO);cubo(fora,4.4,.9,8,1.2,.45,1,BRANCO);
+  [3.7,5.3].forEach(function(x){[7.45,8.55].forEach(function(z){cil(fora,x,.25,z,.28,.15,0x050505).rotation.x=Math.PI/2})});
+  // prédio fechado
   var nomes=['PRESIDÊNCIA','COFRE','PRODUÇÃO','RECEITAS'];
-  for(var n=0;n<4;n++){
-    var g=new T.Group();g.position.y=n*2.3;g.userData.andar=n+1;predio.add(g);alvos.push(g);
-    cubo(g,0,0,0,6.4,.2,3.6,OURO);cubo(g,0,1.15,-1.75,6.4,2.1,.1,PRETO);cubo(g,-3.15,1.15,0,.1,2.1,3.6,0x222222);
-    cubo(g,3.1,1.15,1.7,.12,2.1,.12,OURO);
-    placa(g,(n+1)+'º '+nomes[n],0,1.85,-1.68,2.8);
-    if(n===0){[-1.5,1.5].forEach(function(x,i){
-      mesa(g,x);cil(g,x,.75,-.85,.25,.8,i?0x7a1f3d:0x1f3a7a);
-      var cab=new T.Mesh(new T.SphereGeometry(.23,16,16),new T.MeshLambertMaterial({color:0xd9a67e}));cab.position.set(x,1.4,-.85);g.add(cab);
+  nomes.forEach(function(nome,n){
+    var g=new T.Group();g.position.y=n*2.2;g.userData.andar=n+1;fora.add(g);andares.push(g);
+    cubo(g,0,1.1,0,7,2.2,5,CINZA);cubo(g,0,2.16,0,7.25,.14,5.25,BRANCO);
+    [-2.4,-.8,.8,2.4].forEach(function(x){[-2.52,2.52].forEach(function(z){
+      if(n===0&&z>0&&Math.abs(x)<1)return;
+      cubo(g,x,1,z,1.15,1.2,.04,BRANCO);cubo(g,x,1,z*1.006,1,1.05,.04,VIDRO);
+    })});
+    [-1.4,0,1.4].forEach(function(z){[-3.52,3.52].forEach(function(x){cubo(g,x,1,z,.04,1.2,1,BRANCO);cubo(g,x*1.004,1,z,.04,1.05,.85,VIDRO)})});
+    placa(g,(n+1)+'º '+nome,0,1.88,2.57,2.2);
+  });
+  cubo(fora,0,.75,2.55,1.5,1.5,.06,PRETO);cubo(fora,0,1.62,2.8,2,.1,.7,BRANCO);
+  cubo(fora,0,9,0,6,.4,4,PRETO);placa(fora,'KG ARTESANAL',0,9.7,2,4.5);
+  // salas internas
+  function mesa(g,x){
+    cubo(g,x,.75,0,1.7,.12,.9,MADEIRA);cubo(g,x-.7,.4,0,.1,.7,.7,PRETO);cubo(g,x+.7,.4,0,.1,.7,.7,PRETO);
+    cubo(g,x,1.22,-.15,.85,.55,.08,PRETO);cubo(g,x,1.22,-.1,.75,.45,.02,0x3b82b8);cubo(g,x,.9,-.15,.1,.2,.1,PRETO);
+  }
+  nomes.forEach(function(nome,n){
+    var g=new T.Group();g.visible=false;cena.add(g);salas.push(g);
+    cubo(g,0,-.1,0,6.6,.2,4.6,0x777777);cubo(g,0,1.6,-2.3,6.6,3.2,.1,BRANCO);
+    cubo(g,-3.3,1.6,0,.1,3.2,4.6,CINZA);cubo(g,3.3,1.6,0,.1,3.2,4.6,CINZA);
+    placa(g,nome,0,2.7,-2.22,2.8);
+    if(n===0)[-1.5,1.5].forEach(function(x,i){
+      mesa(g,x);cil(g,x,.75,-.85,.25,.8,i?0x7a1f3d:0x1f3a7a);bola(g,x,1.4,-.85,.23,0xd9a67e);
       placa(g,i?'GIOVANNA':'CEO',x,.45,.5,1.2);
-    });}
+    });
     if(n===1){
-      cubo(g,0,1,-.8,1.9,1.8,1.3,0x555555);cil(g,0,1,-.1,.65,.12,OURO).rotation.x=Math.PI/2;
-      cubo(g,0,1,0,.9,.08,.06,PRETO);cubo(g,0,1,0,.08,.9,.06,PRETO);
-      for(var i=0;i<9;i++)cil(g,1.6+(i%3)*.4,.18+Math.floor(i/3)*.1,.5,.18,.09,OURO);
+      cubo(g,0,1,-1.2,1.9,1.8,1.3,0x555555);cil(g,0,1,-.5,.65,.12,OURO).rotation.x=Math.PI/2;
+      cubo(g,0,1,-.4,.9,.08,.06,PRETO);cubo(g,0,1,-.4,.08,.9,.06,PRETO);
+      for(var i=0;i<9;i++)cil(g,1.6+(i%3)*.4,.1+Math.floor(i/3)*.1,.5,.18,.09,OURO);
     }
     if(n===2){
-      cubo(g,0,.7,.2,5,.2,.9,0x333333);
+      cubo(g,0,.7,0,5.4,.2,.9,0x333333);cubo(g,0,.35,0,4.8,.6,.3,PRETO);
       [0xf2b705,0x8b5a2b,0x4a2511,0xf2b705,0x8b5a2b,0x4a2511].forEach(function(cor,i){
-        var x=-2.1+i*.84;cil(g,x,1.15,.2,.2,.7,cor);cil(g,x,1.62,.2,.07,.25,cor);cil(g,x,1.78,.2,.09,.08,OURO);
+        var x=-2.1+i*.84;cil(g,x,1.15,0,.2,.7,cor);cil(g,x,1.62,0,.07,.25,cor);cil(g,x,1.78,0,.09,.08,OURO);
       });
     }
     if(n===3){
       mesa(g,-1.3);
-      for(var p=0;p<2;p++){cubo(g,1.6,.6+p*.7,-1.4,2,.08,.5,0x5a3b1c);
-        for(var j=0;j<7;j++)cubo(g,.8+j*.27,.88+p*.7,-1.4,.18,.48,.35,j%2?OURO:0x7a1f3d);}
+      for(var p=0;p<2;p++){cubo(g,1.6,.9+p*.7,-2,2,.08,.5,MADEIRA);
+        for(var j=0;j<7;j++)cubo(g,.8+j*.27,1.18+p*.7,-2,.18,.48,.35,j%2?OURO:0x7a1f3d);}
     }
+  });
+  var dentro=0,giro=.5,anima=0;
+  function olhar(){
+    if(dentro){cam.position.set(Math.sin(giro)*10.5,4.6,Math.cos(giro)*10.5);cam.lookAt(0,1.2,0)}
+    else{cam.position.set(Math.sin(giro)*23,10,Math.cos(giro)*23);cam.lookAt(0,4,0)}
+    tela.render(cena,cam);
   }
-  placa(predio,'KG ARTESANAL',0,9.6,0,4.2);
-  var x0=0,andou=0,y0=0,c=tela.domElement;
+  function mostrar(n){
+    dentro=n;giro=n?0:.5;fora.visible=!n;
+    salas.forEach(function(s,i){s.visible=i===n-1});olhar();
+  }
+  entrar=function(n){
+    cancelAnimationFrame(anima);
+    if(dentro){mostrar(n);return}
+    var de=cam.position.clone(),alvo=new T.Vector3(0,(n-1)*2.2+1,2.6),ini=Date.now();
+    (function passo(){
+      var t=Math.min((Date.now()-ini)/900,1);
+      cam.position.lerpVectors(de,alvo,t);cam.lookAt(0,(n-1)*2.2+1,0);tela.render(cena,cam);
+      if(t<1)anima=requestAnimationFrame(passo);else mostrar(n);
+    })();
+  };
+  sairPredio=function(){cancelAnimationFrame(anima);mostrar(0)};
+  var x0=0,y0=0,andou=0,c=tela.domElement;c.style.touchAction='pan-y';
   c.onpointerdown=function(e){x0=e.clientX;y0=e.clientY;andou=0};
   c.onpointermove=function(e){
     if(!e.buttons)return;
-    predio.rotation.y=Math.max(-1.1,Math.min(.4,predio.rotation.y+(e.clientX-x0)*.01));
-    andou+=Math.abs(e.clientX-x0);x0=e.clientX;desenha();
+    giro-=(e.clientX-x0)*.012;if(dentro)giro=Math.max(-.5,Math.min(.5,giro));
+    andou+=Math.abs(e.clientX-x0);x0=e.clientX;olhar();
   };
   c.onpointerup=function(e){
-    if(andou>8||Math.abs(e.clientY-y0)>8)return;
+    if(dentro||andou>8||Math.abs(e.clientY-y0)>8)return;
     var r=c.getBoundingClientRect(),raio=new T.Raycaster();
     raio.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),cam);
-    var hit=raio.intersectObjects(alvos,true)[0];
+    var hit=raio.intersectObjects(andares,true)[0];
     if(hit){var o=hit.object;while(!o.userData.andar)o=o.parent;abrir(o.userData.andar)}
   };
-  function desenha(){tela.render(cena,cam)}
-  desenha();
+  olhar();
 }
 function desenhar(d){
   $('login').hidden=true;$('app').hidden=false;
@@ -162,10 +224,14 @@ function desenhar(d){
   var soma=function(l,k){return l.reduce(function(t,p){return t+p[k]},0)};
   quadro('resumo',['Licores vendidos no mês: '+soma(mes,'garrafas'),'Valor vendido no mês: '+R(soma(mes,'valor')),
     'Pedidos no mês: '+mes.length,'A produzir: '+d.pedidos.filter(function(p){return p.status==='A produzir'}).length]);
-  quadro('cofre',['Disponível em caixa: '+R(d.caixa.saldo),'Investido: '+R(d.caixa.investido),'Total da empresa: '+R(d.caixa.saldo+d.caixa.investido)]);
+  quadro('cofre',['Guardado no cofre: '+R(d.caixa.guardado),'Rendimento acumulado: '+R(d.caixa.rendimento)]);
+  quadro('historico',d.caixa.historico.slice().reverse());
+  custos=d.custos;var sel=$('pProd').value;$('pProd').textContent='';el('option','Escolha a garrafa',$('pProd')).value='';
+  custos.forEach(function(p){el('option',p.nome,$('pProd')).value=p.id});$('pProd').value=sel;
   $('receitas').textContent='';
   d.receitas.forEach(function(r){
     var s=el('section','',$('receitas'));el('b',r[0]+' ('+r[1]+' ml)',s);
+    el('button','Editar',s).onclick=function(){['rSabor','rRend','rIng','rPrep','rObs'].forEach(function(id,i){$(id).value=r[i]});$('rSabor').scrollIntoView()};
     ['Ingredientes: ','Preparo: ','Obs.: '].forEach(function(t,i){if(r[i+2])el('p',t+r[i+2],s).style.whiteSpace='pre-wrap'});
   });
   if(!d.receitas.length)el('p','Preencha a aba Receitas da planilha.',$('receitas'));
