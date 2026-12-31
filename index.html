@@ -30,7 +30,7 @@ textarea{box-sizing:border-box;width:100%;height:100px;padding:12px;margin:5px 0
 <div id="a1" class="andar" hidden><h2>Presidência: você e Giovanna</h2><section id="resumo"></section></div>
 <div id="a2" class="andar" hidden><h2>Sala do cofre</h2><section id="cofre"></section>
 <section><input id="valor" inputmode="decimal" placeholder="Valor em R$">
-<select id="tipo"><option value="Investimento">Guardar no cofre</option><option value="Rendimento">Anotar rendimento</option><option value="Resgate">Retirar do cofre</option></select>
+<select id="tipo"><option value="Investimento">Guardar no cofre</option><option value="Saldo">Atualizar saldo atual (rendimento)</option><option value="Resgate">Retirar do cofre</option></select>
 <button id="salvarCofre">Salvar</button></section><section id="historico"></section></div>
 <div id="a3" class="andar" hidden>
 <section><h2>Novo cliente</h2>
@@ -42,7 +42,7 @@ textarea{box-sizing:border-box;width:100%;height:100px;padding:12px;margin:5px 0
 <input id="obs" placeholder="Observações">
 <h2 id="total">Total: R$ 0,00</h2>
 <button id="salvarPedido">Salvar pedido</button></section>
-<h2>Pedidos</h2><div id="pedidos"></div>
+<h2>Pedidos</h2><div id="pedidos"></div><details><summary>Pedidos entregues</summary><div id="entregues"></div></details>
 </div>
 <div id="a4" class="andar" hidden><h2>Receitas e custos</h2><section><b>Receita</b><input id="rSabor" placeholder="Sabor"><input id="rRend" placeholder="Rendimento (ml)">
 <textarea id="rIng" placeholder="Ingredientes"></textarea><textarea id="rPrep" placeholder="Modo de preparo"></textarea><input id="rObs" placeholder="Observações">
@@ -224,8 +224,16 @@ function desenhar(d){
   var soma=function(l,k){return l.reduce(function(t,p){return t+p[k]},0)};
   quadro('resumo',['Licores vendidos no mês: '+soma(mes,'garrafas'),'Valor vendido no mês: '+R(soma(mes,'valor')),
     'Pedidos no mês: '+mes.length,'A produzir: '+d.pedidos.filter(function(p){return p.status==='A produzir'}).length]);
-  quadro('cofre',['Guardado no cofre: '+R(d.caixa.guardado),'Rendimento acumulado: '+R(d.caixa.rendimento)]);
+  quadro('cofre',['Saldo atual: '+R(d.caixa.saldo),'Valor guardado: '+R(d.caixa.investido),'Rendimento: '+R(d.caixa.saldo-d.caixa.investido)]);
   quadro('historico',d.caixa.historico.slice().reverse());
+  var ev=d.caixa.evolucao.slice(-12),maior=Math.max.apply(null,ev.map(function(x){return Math.abs(x.rend)}).concat(1));
+  var topo=el('div','',$('historico'));$('historico').insertBefore(topo,$('historico').firstChild);
+  el('b','Evolução do rendimento',topo);
+  ev.forEach(function(x){
+    el('div',x.data+': '+R(x.rend)+' (saldo '+R(x.saldo)+')',topo);
+    el('div','',topo).style.cssText='height:10px;margin:2px 0 8px;border-radius:5px;background:'+(x.rend<0?'#b3413b':'#d4af37')+';width:'+Math.max(2,Math.abs(x.rend)/maior*100)+'%';
+  });
+  if(!ev.length)el('p','Atualize o saldo atual para começar o gráfico.',topo);
   custos=d.custos;var sel=$('pProd').value;$('pProd').textContent='';el('option','Escolha a garrafa',$('pProd')).value='';
   custos.forEach(function(p){el('option',p.nome,$('pProd')).value=p.id});$('pProd').value=sel;
   $('receitas').textContent='';
@@ -239,12 +247,16 @@ function desenhar(d){
   var din=function(v){return v===''?'-':R(Number(v))};
   d.custos.forEach(function(p){el('p',p.nome+' | preço '+din(p.preco)+' | custo '+din(p.custo)+' | garrafa '+din(p.garrafa),c)});
   if(!cenaPronta)montarPredio();
-  $('pedidos').textContent='';
+  $('pedidos').textContent='';$('entregues').textContent='';
   d.pedidos.reverse().forEach(function(p){
-    var s=el('section','',$('pedidos'));
+    var s=el('section','',$(p.status==='Entregue'?'entregues':'pedidos'));
     el('b',p.cliente+' - '+R(p.valor),s);
     el('div',p.itens,s);
     el('div','Entrega: '+p.entrega.split('-').reverse().join('/')+' | '+p.status+' | '+p.pagamento,s);
+    if(p.status!=='Entregue')el('button','Marcar como entregue',s).onclick=function(){chamar({acao:'entregar',id:p.id},this)};
+    el('button','Apagar pedido',s).onclick=function(){
+      if(confirm('Apagar de vez o pedido de '+p.cliente+'? Ele também sai das vendas do mês.'))chamar({acao:'apagar',id:p.id},this);
+    };
   });
 }
 function somar(){
