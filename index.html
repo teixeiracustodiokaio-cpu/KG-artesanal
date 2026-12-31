@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KG Artesanal</title>
+<style>
+body{margin:0;padding:16px;background:#0b0b0b;color:#f3ead2;font-family:system-ui,sans-serif;max-width:520px;margin:auto}
+h1,h2{color:#d4af37;font-family:Georgia,serif}
+section{border:1px solid #6b5719;border-radius:12px;padding:14px;margin-bottom:14px;background:#141414}
+input,select,button{box-sizing:border-box;width:100%;padding:12px;margin:5px 0;border-radius:8px;border:1px solid #6b5719;background:#000;color:#f3ead2;font-size:16px}
+button{background:#d4af37;color:#000;font-weight:700}
+.q{display:flex;justify-content:space-between;align-items:center;gap:8px}.q input{width:80px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>KG Artesanal</h1>
+<p id="msg" role="status"></p>
+<section id="login">
+<input id="url" placeholder="Link do app da Web (termina em /exec)">
+<input id="senha" type="password" placeholder="Senha">
+<button id="entrar">Entrar</button>
+</section>
+<main id="app" hidden>
+<section><h2>Novo cliente</h2>
+<input id="nome" placeholder="Nome"><input id="whats" type="tel" placeholder="WhatsApp"><input id="endereco" placeholder="Endereço">
+<button id="salvarCliente">Salvar cliente</button></section>
+<section><h2>Novo pedido</h2>
+<select id="cliente"></select><div id="produtos"></div>
+<label>Data de entrega<input id="entrega" type="date"></label>
+<input id="obs" placeholder="Observações">
+<h2 id="total">Total: R$ 0,00</h2>
+<button id="salvarPedido">Salvar pedido</button></section>
+<h2>Pedidos</h2><div id="pedidos"></div>
+</main>
+<script>
+var $=function(i){return document.getElementById(i)};
+var R=function(v){return v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+try{$('url').value=localStorage.kgUrl||''}catch(e){}
+function el(tag,texto,pai){var e=document.createElement(tag);e.textContent=texto;pai.appendChild(e);return e}
+function campos(){return [].slice.call(document.querySelectorAll('#produtos input'))}
+function chamar(dados,botao,depois){
+  dados.senha=$('senha').value;botao.disabled=true;$('msg').textContent='Aguarde...';
+  fetch($('url').value.trim(),{method:'POST',body:JSON.stringify(dados)})
+  .then(function(r){return r.json()})
+  .then(function(r){
+    if(!r.ok)throw new Error(r.erro);
+    desenhar(r.dados);$('msg').textContent=dados.acao?'Salvo!':'';if(depois)depois();
+  })
+  .catch(function(e){$('msg').textContent='Erro: '+e.message})
+  .then(function(){botao.disabled=false});
+}
+function desenhar(d){
+  $('login').hidden=true;$('app').hidden=false;
+  var escolhido=$('cliente').value,qtds={};
+  campos().forEach(function(i){qtds[i.dataset.id]=i.value});
+  $('cliente').textContent='';el('option','Escolha o cliente',$('cliente')).value='';
+  d.clientes.forEach(function(c){el('option',c.nome,$('cliente')).value=c.id});
+  $('cliente').value=escolhido;
+  $('produtos').textContent='';
+  d.produtos.filter(function(p){return p.preco>0}).forEach(function(p){
+    var l=el('label','',$('produtos'));l.className='q';
+    el('span',p.sabor+' '+p.ml+' ml - '+R(p.preco),l);
+    var i=el('input','',l);i.type='number';i.min=0;i.inputMode='numeric';i.placeholder='0';
+    i.dataset.id=p.id;i.dataset.preco=p.preco;i.value=qtds[p.id]||'';i.oninput=somar;
+  });
+  somar();
+  $('pedidos').textContent='';
+  d.pedidos.reverse().forEach(function(p){
+    var s=el('section','',$('pedidos'));
+    el('b',p.cliente+' - '+R(p.valor),s);
+    el('div',p.itens,s);
+    el('div','Entrega: '+p.entrega.split('-').reverse().join('/')+' | '+p.status+' | '+p.pagamento,s);
+  });
+}
+function somar(){
+  $('total').textContent='Total: '+R(campos().reduce(function(t,i){return t+(Number(i.value)||0)*i.dataset.preco},0));
+}
+$('entrar').onclick=function(){
+  try{localStorage.kgUrl=$('url').value.trim()}catch(e){}
+  chamar({},this);
+};
+$('salvarCliente').onclick=function(){
+  chamar({acao:'novoCliente',cliente:{nome:$('nome').value.trim(),whats:$('whats').value,endereco:$('endereco').value}},this,
+  function(){$('nome').value=$('whats').value=$('endereco').value=''});
+};
+$('salvarPedido').onclick=function(){
+  var itens=campos().filter(function(i){return Number(i.value)>0}).map(function(i){return{id:i.dataset.id,qtd:i.value}});
+  chamar({acao:'novoPedido',pedido:{cliente:$('cliente').value,entrega:$('entrega').value,obs:$('obs').value,itens:itens}},this,
+  function(){campos().forEach(function(i){i.value=''});$('entrega').value=$('obs').value='';somar()});
+};
+</script>
+</body>
+</html>
